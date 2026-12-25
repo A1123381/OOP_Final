@@ -1,0 +1,15 @@
+target/
+.idea/
+*.iml
+.vscode/
+*.class
+*.log
+config/db.properties
+config/web.properties
+tessdata/
+
+# 使用者放在專案根目錄的考卷範例（受著作權保護，不進版本控制）
+/*.pdf
+
+# 發行版打包輸出
+dist/

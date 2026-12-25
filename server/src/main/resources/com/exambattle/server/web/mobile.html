@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Exam Battle 競賽</title>
+<!-- 手機網頁（D-046）：只用來加入房間與參加競賽。訊息格式見 docs/PROTOCOL.md 第 1.1 節。
+     不載入任何外部資源，校內網路沒有對外連線也能使用。 -->
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --text: #1d2129; --muted: #5c6370; --line: #d9dde3;
+  --accent: #1f6feb; --accent-ink: #ffffff; --sel: #e8f0fe;
+  --good: #1a7f37; --good-bg: #e6f4ea; --bad: #cf222e; --bad-bg: #fdecee; --warn: #9a6700; --warn-bg: #fff4d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115; --card: #181b21; --text: #e6e8eb; --muted: #9aa1ab; --line: #2c313a;
+    --accent: #4c8dff; --accent-ink: #0b0d10; --sel: #1b2a45;
+    --good: #4ac26b; --good-bg: #12261a; --bad: #ff7b72; --bad-bg: #2d1517; --warn: #e3b341; --warn-bg: #2b2410;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body {
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+main { max-width: 640px; margin: 0 auto; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); }
+header.bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.brand { font-weight: 700; }
+.who { font-size: 14px; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+h1 { font-size: 22px; margin: 0 0 8px; }
+h2 { font-size: 18px; margin: 0 0 8px; }
+p { margin: 0 0 8px; }
+.muted { color: var(--muted); font-size: 15px; }
+label { display: block; font-size: 15px; color: var(--muted); margin: 12px 0 4px; }
+input {
+  width: 100%; font: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--text);
+}
+button {
+  font: inherit; width: 100%; padding: 14px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); cursor: pointer; margin-top: 10px;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+.error { color: var(--bad); font-size: 15px; margin-top: 8px; }
+.error:empty { display: none; }
+.banner {
+  position: sticky; top: 0; z-index: 5; background: var(--warn-bg); color: var(--warn);
+  padding: 8px 12px; border-radius: 10px; margin-bottom: 12px; font-size: 15px;
+}
+.code { font-size: 30px; font-weight: 700; letter-spacing: 4px; }
+.between { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+ul.players { list-style: none; padding: 0; margin: 0; }
+ul.players li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+ul.players li:last-child { border-bottom: 0; }
+.timer { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 10px 0 4px; }
+.timer > div { height: 100%; width: 100%; background: var(--accent); transition: width .2s linear; }
+.timer.low > div { background: var(--bad); }
+.qtext, .passage { white-space: pre-wrap; overflow-wrap: anywhere; }
+details.passage-box summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.passage { max-height: 45vh; overflow: auto; padding-top: 8px; }
+.blank { color: var(--accent); font-weight: 700; }
+img.qimg { max-width: 100%; height: auto; display: block; margin: 8px 0; border-radius: 6px; background: #fff; }
+.opt { display: flex; gap: 10px; align-items: flex-start; text-align: left; }
+.opt .mark { flex: 0 0 auto; font-weight: 700; min-width: 1.8em; }
+.opt .body { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.opt.selected { border-color: var(--accent); background: var(--sel); }
+.opt.correct { border-color: var(--good); background: var(--good-bg); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-bg); }
+.verdict { font-size: 22px; font-weight: 700; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.verdict.part { color: var(--warn); }
+.big { font-size: 28px; font-weight: 700; }
+table.board { width: 100%; border-collapse: collapse; font-size: 15px; }
+table.board th, table.board td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+table.board th { color: var(--muted); font-weight: 600; }
+table.board .num { text-align: right; white-space: nowrap; }
+table.board td.name { overflow-wrap: anywhere; }
+table.board tr.me td { background: var(--sel); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <header class="bar"><span class="brand">Exam Battle</span><span class="who" id="who"></span></header>
+  <div id="banner" class="banner" hidden></div>
+  <div id="view"></div>
+</main>
+<script>
+"use strict";
+
+// ---------- 狀態
+
+const S = {
+  token: null, es: null, me: null, code: null, room: null,
+  game: null, question: null, answered: false, selected: new Set(), tf: null, lastAnswer: null,
+  images: new Map(), seq: 0, pending: new Map(), timer: null, openWaiters: [],
+  reconnecting: false, resuming: false, ended: false, passageOpen: true
+};
+const LETTERS = "ABCDEFGHIJ";
+const view = document.getElementById("view");
+
+const store = {
+  load() { try { return JSON.parse(sessionStorage.getItem("exam-battle") || "null"); } catch (e) { return null; } },
+  save() {
+    try { sessionStorage.setItem("exam-battle", JSON.stringify({ token: S.token, me: S.me, code: S.code })); } catch (e) { /* 無痕模式 */ }
+  },
+  clear() { try { sessionStorage.removeItem("exam-battle"); } catch (e) { /* 無痕模式 */ } }
+};
+
+class ServerError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+
+// ---------- 小工具
+
+function esc(text) {
+  return String(text ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+}
+function passageHtml(text) {
+  return esc(text).replace(/【(\d+)】/g, "<span class=\"blank\">【$1】</span>");
+}
+function render(html) {
+  view.innerHTML = html;
+  window.scrollTo(0, 0);
+}
+function $(id) { return document.getElementById(id); }
+function isGuest(user) { return user && user.userId < 0; }
+function isMe(user) { return S.me && user && user.userId === S.me.userId; }
+function name(user) { return user ? user.displayName : ""; }
+function errorText(e) { return e && e.message ? e.message : "發生錯誤，請再試一次"; }
+function showBanner(text) { const b = $("banner"); b.textContent = text; b.hidden = false; }
+function hideBanner() { $("banner").hidden = true; }
+function updateWho() {
+  $("who").textContent = S.me ? name(S.me) + (isGuest(S.me) ? "（訪客）" : "") : "";
+}
+function stopTimer() {
+  if (S.timer) { clearInterval(S.timer); S.timer = null; }
+}
+function codeFromPath() {
+  const m = location.pathname.match(/^\/join\/([A-Za-z0-9]{1,12})\/?$/);
+  return m ? m[1].toUpperCase() : null;
+}
+
+// ---------- 連線（POST /api/open、SSE /api/events、POST /api/send）
+
+async function ensureSession() {
+  if (S.token && S.es && S.es.readyState !== EventSource.CLOSED) {
+    return;
+  }
+  let res;
+  try {
+    res = await fetch("/api/open", { method: "POST" });
+  } catch (e) {
+    throw new Error("無法連線到伺服器，請確認手機和伺服器在同一個網路");
+  }
+  if (!res.ok) {
+    throw new Error(res.status === 503 ? "目前連線人數已滿，請稍後再試" : "無法連線到伺服器（" + res.status + "）");
+  }
+  S.token = (await res.json()).token;
+  S.ended = false;
+  store.save();
+  connectEvents();
+  await waitOpen();
+}
+
+function connectEvents() {
+  if (S.es) { S.es.close(); }
+  const es = new EventSource("/api/events?token=" + S.token);
+  S.es = es;
+  es.onopen = () => {
+    hideBanner();
+    if (S.reconnecting && S.me && !S.resuming) {
+      // 斷線期間可能錯過房間變化，重新取得一次
+      send("GET_ROOM").catch(() => {});
+    }
+    S.reconnecting = false;
+    S.openWaiters.splice(0).forEach(w => w.resolve());
+  };
+  es.onmessage = event => {
+    try { onMessage(JSON.parse(event.data)); } catch (e) { console.error(e); }
+  };
+  es.onerror = () => {
+    if (es !== S.es) {
+      return;
+    }
+    if (es.readyState === EventSource.CLOSED) {
+      S.openWaiters.splice(0).forEach(w => w.reject(new Error("無法連線到伺服器")));
+      lost();
+    } else {
+      S.reconnecting = true;
+      showBanner("連線中斷，正在重新連線…");
+    }
+  };
+}
+
+function waitOpen() {
+  if (S.es && S.es.readyState === EventSource.OPEN) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const waiter = { resolve: () => { clearTimeout(timer); resolve(); }, reject: e => { clearTimeout(timer); reject(e); } };
+    const timer = setTimeout(() => {
+      S.openWaiters = S.openWaiters.filter(w => w !== waiter);
+      reject(new Error("連線逾時，請再試一次"));
+    }, 10000);
+    S.openWaiters.push(waiter);
+  });
+}
+
+/** 送出一則訊息，等待帶相同 requestId 的回應；ERROR 以 ServerError 拒絕。 */
+function send(type, payload) {
+  const requestId = "w-" + (++S.seq);
+  return new Promise((resolve, reject) => {
+    const fail = error => {
+      const p = S.pending.get(requestId);
+      if (p) { clearTimeout(p.timer); S.pending.delete(requestId); reject(error); }
+    };
+    S.pending.set(requestId, {
+      resolve, reject,
+      timer: setTimeout(() => fail(new Error("伺服器沒有回應，請再試一次")), 15000)
+    });
+    fetch("/api/send?token=" + S.token, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type, requestId, payload: payload || {} })
+    }).then(res => {
+      if (res.status === 404) { fail(new Error("連線已結束")); lost(); }
+      else if (!res.ok) { fail(new Error("送出失敗（" + res.status + "）")); }
+    }).catch(() => fail(new Error("網路連線失敗，請再試一次")));
+  });
+}
+
+/** 連線已結束（伺服器關閉，或斷線超過 30 秒）。 */
+function lost() {
+  if (S.ended) {
+    return;
+  }
+  S.ended = true;
+  if (S.es) { S.es.close(); }
+  stopTimer();
+  hideBanner();
+  if (S.resuming) {
+    reset();
+    start();
+    return;
+  }
+  viewMessage("連線已中斷", "和伺服器的連線已經結束。可以重新加入房間。", "重新加入", () => { reset(); start(); });
+}
+
+function reset() {
+  if (S.es) { S.es.close(); }
+  stopTimer();
+  S.pending.forEach(p => clearTimeout(p.timer));
+  Object.assign(S, {
+    token: null, es: null, me: null, room: null, game: null, question: null, answered: false,
+    pending: new Map(), reconnecting: false, resuming: false, ended: false
+  });
+  store.clear();
+  updateWho();
+}
+
+// ---------- 伺服器訊息
+
+function onMessage(msg) {
+  const pending = msg.requestId ? S.pending.get(msg.requestId) : null;
+  if (msg.type !== "ERROR") {
+    handlePush(msg);
+  } else if (!pending) {
+    showBanner(msg.payload.message);
+    setTimeout(hideBanner, 4000);
+  }
+  if (pending) {
+    clearTimeout(pending.timer);
+    S.pending.delete(msg.requestId);
+    if (msg.type === "ERROR") {
+      pending.reject(new ServerError(msg.payload.code, msg.payload.message));
+    } else {
+      pending.resolve(msg);
+    }
+  }
+}
+
+function handlePush(msg) {
+  const p = msg.payload || {};
+  switch (msg.type) {
+    case "LOGIN_OK":
+      S.me = p.user;
+      store.save();
+      updateWho();
+      break;
+    case "ROOM_STATE":
+      S.room = p;
+      S.code = p.roomCode;
+      store.save();
+      if (S.game && !p.playing && !S.game.over) {
+        // 斷線期間競賽已經結束（錯過了 GAME_OVER）
+        S.game = null;
+      }
+      if (!S.game) { viewWaiting(); } else { refreshPlayers(); }
+      break;
+    case "ROOM_PLAYER_JOINED":
+      if (S.room && !S.room.players.some(u => u.userId === p.player.userId)) {
+        S.room.players.push(p.player);
+        refreshPlayers();
+      }
+      break;
+    case "ROOM_PLAYER_LEFT":
+      if (S.room) {
+        S.room.players = S.room.players.filter(u => u.userId !== p.player.userId);
+        refreshPlayers();
+      }
+      break;
+    case "ROOM_CLOSED":
+      leftRoom(p.reason === "OWNER_DISCONNECTED" ? "房主斷線，房間已解散。" : "房主已離開，房間已解散。");
+      break;
+    case "KICKED":
+      leftRoom("你已被房主移出房間。");
+      break;
+    case "GAME_STARTED":
+      S.game = { id: p.gameId, title: p.title, total: p.questionCount, over: false };
+      viewStarting(p);
+      break;
+    case "GAME_QUESTION":
+      if (!S.game) { S.game = { id: p.gameId, title: "", total: p.total, over: false }; }
+      S.question = p;
+      S.answered = false;
+      S.selected = new Set();
+      S.tf = null;
+      viewQuestion();
+      break;
+    case "GAME_PROGRESS":
+      if (S.question && p.index === S.question.index && $("progress")) {
+        $("progress").textContent = "已作答 " + p.answered + " / " + p.players;
+      }
+      break;
+    case "QUESTION_RESULT":
+      viewResult(p);
+      break;
+    case "GAME_OVER":
+      if (S.game) { S.game.over = true; }
+      viewOver(p);
+      break;
+    case "BYE":
+      if (p.reason === "SERVER_SHUTDOWN") {
+        S.ended = true;
+        if (S.es) { S.es.close(); }
+        stopTimer();
+        store.clear();
+        viewMessage("伺服器已關閉", "競賽伺服器已經關閉，請等老師重新開啟後再掃一次 QR Code。", "重新整理", () => location.reload());
+      }
+      break;
+    default:
+      // 大廳聊天、上下線通知等手機用不到的訊息
+      break;
+  }
+}
+
+function leftRoom(text) {
+  stopTimer();
+  S.room = null;
+  S.game = null;
+  S.question = null;
+  viewRejoin(text);
+}
+
+// ---------- 畫面：加入
+
+function start() {
+  updateWho();
+  if (S.code) { viewChoose(); } else { viewCode(); }
+}
+
+function viewCode(error) {
+  render(`
+    <div class="card">
+      <h1>加入競賽</h1>
+      <p class="muted">請輸入老師畫面上的 6 碼房間代碼，或直接掃 QR Code。</p>
+      <label for="code">房間代碼</label>
+      <input id="code" maxlength="12" autocomplete="off" autocapitalize="characters" value="${esc(S.code || "")}">
+      <div class="error" id="err">${esc(error || "")}</div>
+      <button class="primary" id="next">下一步</button>
+    </div>`);
+  const next = () => {
+    const code = $("code").value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,12}$/.test(code)) { $("err").textContent = "請輸入房間代碼"; return; }
+    S.code = code;
+    viewChoose();
+  };
+  $("next").onclick = next;
+  $("code").onkeydown = e => { if (e.key === "Enter") { next(); } };
+}
+
+function viewChoose() {
+  render(`
+    <div class="card">
+      <p class="muted">房間代碼</p>
+      <div class="code">${esc(S.code)}</div>
+    </div>
+    <div class="card">
+      <h2>要怎麼加入？</h2>
+      <button class="primary" id="guest">輸入暱稱</button>
+      <button id="account">帳號登入</button>
+      <p class="muted" style="margin-top:12px">用暱稱加入的訪客沒有錯題本；用帳號登入的話，答錯的題目會加入你的錯題本。</p>
+      <button id="change">換一個房間代碼</button>
+    </div>`);
+  $("guest").onclick = () => viewNickname();
+  $("account").onclick = () => viewLogin();
+  $("change").onclick = () => viewCode();
+}
+
+function viewNickname(error, value) {
+  render(`
+    <div class="card">
+      <h1>輸入暱稱</h1>
+      <p class="muted">房間 ${esc(S.code)}。暱稱會顯示在排行榜上，同一個房間不能重複。</p>
+      <label for="nick">暱稱</label>
+      <input id="nick" maxlength="32" autocomplete="nickname" value="${esc(value || (isGuest(S.me) ? S.me.displayName : ""))}">
+      <div class="error" id="err">${esc(error || "")}</div>
+      <button class="primary" id="go">加入</button>
+      <button id="back">返回</button>
+    </div>`);
+  const go = async () => {
+    const nickname = $("nick").value.trim();
+    if (!nickname) { $("err").textContent = "請輸入暱稱"; return; }
+    $("go").disabled = true;
+    $("err").textContent = "";
+    try {
+      if (S.me && !isGuest(S.me)) { switchIdentity(); }
+      await ensureSession();
+      await send("GUEST_LOGIN", { nickname });
+      await join();
+    } catch (e) {
+      if (e.code && e.code !== "NICKNAME_TAKEN" && e.code !== "INVALID_PAYLOAD") { viewRejoin(errorText(e)); }
+      else { viewNickname(errorText(e), nickname); }
+    }
+  };
+  $("go").onclick = go;
+  $("nick").onkeydown = e => { if (e.key === "Enter") { go(); } };
+  $("back").onclick = () => viewChoose();
+  $("nick").focus();
+}
+
+function viewLogin(error, username) {
+  render(`
+    <div class="card">
+      <h1>帳號登入</h1>
+      <p class="muted">房間 ${esc(S.code)}。手機上只能登入；還沒有帳號的話，請用電腦版註冊。</p>
+      <label for="user">帳號</label>
+      <input id="user" maxlength="20" autocomplete="username" autocapitalize="none" value="${esc(username || "")}">
+      <label for="pass">密碼</label>
+      <input id="pass" type="password" maxlength="64" autocomplete="current-password">
+      <div class="error" id="err">${esc(error || "")}</div>
+      <button class="primary" id="go">登入並加入</button>
+      <button id="back">返回</button>
+    </div>`);
+  const go = async () => {
+    const user = $("user").value.trim();
+    const password = $("pass").value;
+    if (!user || !password) { $("err").textContent = "請輸入帳號和密碼"; return; }
+    $("go").disabled = true;
+    $("err").textContent = "";
+    try {
+      if (S.me && isGuest(S.me)) { switchIdentity(); }
+      await ensureSession();
+      if (!S.me) { await send("LOGIN", { username: user, password }); }
+      await join();
+    } catch (e) {
+      if (S.me && e.code) { viewRejoin(errorText(e)); }
+      else { viewLogin(errorText(e), user); }
+    }
+  };
+  $("go").onclick = go;
+  $("pass").onkeydown = e => { if (e.key === "Enter") { go(); } };
+  $("back").onclick = () => viewChoose();
+}
+
+/** 以目前的身分加入 S.code；成功時伺服器回 ROOM_STATE，handlePush 會切到等待畫面。 */
+function join() {
+  return send("JOIN_ROOM", { roomCode: S.code });
+}
+
+/** 不在房間時的畫面：可以用同一個身分重新加入，或換身分。 */
+function viewRejoin(text) {
+  render(`
+    <div class="card">
+      <h2>${esc(text)}</h2>
+      <label for="code">房間代碼</label>
+      <input id="code" maxlength="12" autocomplete="off" autocapitalize="characters" value="${esc(S.code || "")}">
+      <div class="error" id="err"></div>
+      <button class="primary" id="again">${S.me ? "以「" + esc(name(S.me)) + "」加入" : "加入"}</button>
+      <button id="other">換暱稱或帳號</button>
+    </div>`);
+  $("again").onclick = async () => {
+    const code = $("code").value.trim().toUpperCase();
+    if (!code) { $("err").textContent = "請輸入房間代碼"; return; }
+    S.code = code;
+    if (!S.me || S.ended) { reset(); S.code = code; viewChoose(); return; }
+    $("again").disabled = true;
+    try {
+      await join();
+    } catch (e) {
+      if (e.code === "NICKNAME_TAKEN") { viewNickname(errorText(e)); return; }
+      $("err").textContent = errorText(e);
+      $("again").disabled = false;
+    }
+  };
+  $("other").onclick = () => {
+    switchIdentity();
+    start();
+  };
+}
+
+/** 換身分（訪客 ↔ 帳號）：結束目前的連線，保留房間代碼，下次加入時開新連線。 */
+function switchIdentity() {
+  const code = S.code;
+  if (S.token && !S.ended) { send("BYE").catch(() => {}); }
+  reset();
+  S.code = code;
+}
+
+function viewMessage(title, text, button, action) {
+  render(`
+    <div class="card">
+      <h1>${esc(title)}</h1>
+      <p class="muted">${esc(text)}</p>
+      <button class="primary" id="act">${esc(button)}</button>
+    </div>`);
+  $("act").onclick = action;
+}
+
+// ---------- 畫面：房間
+
+function playersHtml() {
+  if (!S.room) { return ""; }
+  return S.room.players.map(u => `<li>${esc(name(u))}${isGuest(u) ? "<span class=\"muted\">（訪客）</span>" : ""}`
+    + `${u.userId === S.room.ownerUserId ? "<span class=\"muted\">【房主】</span>" : ""}`
+    + `${isMe(u) ? "<b>（你）</b>" : ""}</li>`).join("");
+}
+
+function refreshPlayers() {
+  const list = $("players");
+  if (list && S.room) {
+    list.innerHTML = playersHtml();
+    $("count").textContent = S.room.players.length + " / " + S.room.maxPlayers + " 人";
+  }
+}
+
+function viewWaiting() {
+  stopTimer();
+  S.question = null;
+  if (!S.room) { return; }
+  render(`
+    <div class="card">
+      <div class="between"><span class="muted">房間代碼</span><span class="muted" id="count"></span></div>
+      <div class="code">${esc(S.room.roomCode)}</div>
+      <p class="big" style="margin-top:12px">等待房主開始競賽…</p>
+      <p class="muted">每題答對 1000 分，連續答對另有加成；作答速度不影響分數。每題只能送出一次。</p>
+    </div>
+    <div class="card">
+      <h2>房間玩家</h2>
+      <ul class="players" id="players"></ul>
+    </div>
+    <button id="leave">離開房間</button>`);
+  refreshPlayers();
+  $("leave").onclick = async () => {
+    if (!confirm("確定要離開房間嗎？")) { return; }
+    try {
+      await send("LEAVE_ROOM");
+      leftRoom("你已離開房間。");
+    } catch (e) {
+      showBanner(errorText(e));
+    }
+  };
+}
+
+// ---------- 畫面：競賽
+
+function viewStarting(g) {
+  stopTimer();
+  render(`
+    <div class="card">
+      <p class="muted">競賽即將開始</p>
+      <h1>${esc(g.title)}</h1>
+      <p>共 ${g.questionCount} 題，每題 ${g.secondsPerQuestion} 秒。</p>
+      <p class="muted">題目出現後選好答案，按「送出答案」。</p>
+    </div>`);
+}
+
+function imageHtml(imageId, alt) {
+  return imageId ? `<img class="qimg" data-img="${esc(imageId)}" alt="${esc(alt)}">` : "";
+}
+
+/** 把畫面上的圖片換成實際內容；沒取過的用 GET_IMAGE 取。 */
+function loadImages() {
+  document.querySelectorAll("img[data-img]").forEach(img => {
+    const id = img.dataset.img;
+    if (S.images.has(id)) {
+      img.src = S.images.get(id);
+      return;
+    }
+    img.alt = "圖片載入中…";
+    send("GET_IMAGE", { imageId: id }).then(msg => {
+      const url = "data:" + msg.payload.mime + ";base64," + msg.payload.data;
+      S.images.set(id, url);
+      document.querySelectorAll("img[data-img=\"" + CSS.escape(id) + "\"]").forEach(i => { i.src = url; });
+    }).catch(() => { img.alt = "（圖片無法載入）"; });
+  });
+}
+
+function typeLabel(type) {
+  return type === "MULTIPLE_CHOICE" ? "多選題（可複選）" : type === "TRUE_FALSE" ? "是非題" : "單選題";
+}
+
+function questionHeader(index, total) {
+  return `<div class="between"><b>第 ${index + 1} / ${total} 題</b><span class="muted" id="progress"></span></div>`;
+}
+
+function passageCard(q) {
+  if (!q.passage && !q.passageImageId) { return ""; }
+  return `<div class="card"><details class="passage-box" id="passage" ${S.passageOpen ? "open" : ""}>
+      <summary>題組文章</summary>
+      <div class="passage">${passageHtml(q.passage)}</div>${imageHtml(q.passageImageId, "題組文章圖片")}
+    </details></div>`;
+}
+
+function stemCard(q) {
+  return `<div class="card"><p class="muted">${typeLabel(q.type)}</p>
+      <div class="qtext">${esc(q.content)}</div>${imageHtml(q.imageId, "題目圖片")}</div>`;
+}
+
+function optionButtons(q) {
+  if (q.type === "TRUE_FALSE") {
+    return `<button class="opt" data-tf="true"><span class="mark">○</span><span class="body">對</span></button>
+      <button class="opt" data-tf="false"><span class="mark">✕</span><span class="body">錯</span></button>`;
+  }
+  return q.options.map((o, i) => `<button class="opt" data-opt="${o.id}">
+      <span class="mark">(${LETTERS[i] || i + 1})</span>
+      <span class="body">${esc(o.content)}${imageHtml(o.imageId, "選項 " + (LETTERS[i] || i + 1) + " 的圖片")}</span>
+    </button>`).join("");
+}
+
+function viewQuestion() {
+  stopTimer();
+  const g = S.question;
+  const q = g.question;
+  render(`
+    <div class="card">
+      ${questionHeader(g.index, g.total)}
+      <div class="timer" id="timer"><div id="bar"></div></div>
+      <div class="muted" id="left"></div>
+    </div>
+    ${passageCard(q)}
+    ${stemCard(q)}
+    <div id="opts">${optionButtons(q)}</div>
+    <button class="primary" id="submit" disabled>送出答案</button>
+    <div class="error" id="qerr"></div>
+    <p class="muted" id="status" style="margin-top:10px"></p>`);
+  const passage = $("passage");
+  if (passage) { passage.ontoggle = () => { S.passageOpen = passage.open; }; }
+  loadImages();
+
+  document.querySelectorAll("#opts .opt").forEach(button => {
+    button.onclick = () => {
+      if (S.answered) { return; }
+      if (button.dataset.tf) {
+        S.tf = button.dataset.tf === "true";
+      } else {
+        const id = Number(button.dataset.opt);
+        if (q.type === "MULTIPLE_CHOICE") {
+          if (S.selected.has(id)) { S.selected.delete(id); } else { S.selected.add(id); }
+        } else {
+          S.selected = new Set([id]);
+        }
+      }
+      markSelection();
+    };
+  });
+  $("submit").onclick = submit;
+
+  const deadline = Date.now() + g.durationMs;
+  const tick = () => {
+    const leftMs = Math.max(0, deadline - Date.now());
+    $("bar").style.width = (100 * leftMs / g.durationMs) + "%";
+    $("timer").classList.toggle("low", leftMs < 5000);
+    $("left").textContent = leftMs > 0 ? "剩 " + Math.ceil(leftMs / 1000) + " 秒" : "時間到";
+    if (leftMs <= 0) {
+      stopTimer();
+      $("submit").disabled = true;
+      if (!S.answered) { $("status").textContent = "時間到，等待公布結果…"; }
+    }
+  };
+  tick();
+  S.timer = setInterval(tick, 200);
+}
+
+function markSelection() {
+  document.querySelectorAll("#opts .opt").forEach(button => {
+    const on = button.dataset.tf ? S.tf === (button.dataset.tf === "true") : S.selected.has(Number(button.dataset.opt));
+    button.classList.toggle("selected", on);
+  });
+  const ready = S.question.question.type === "TRUE_FALSE" ? S.tf !== null : S.selected.size > 0;
+  $("submit").disabled = S.answered || !ready || !S.timer;
+}
+
+async function submit() {
+  const g = S.question;
+  const q = g.question;
+  $("submit").disabled = true;
+  $("qerr").textContent = "";
+  const payload = { gameId: g.gameId, index: g.index };
+  if (q.type === "TRUE_FALSE") { payload.trueFalseAnswer = S.tf; } else { payload.selectedOptionIds = [...S.selected]; }
+  try {
+    await send("SUBMIT_ANSWER", payload);
+    S.answered = true;
+    S.lastAnswer = { index: g.index, selected: new Set(S.selected), tf: S.tf };
+    document.querySelectorAll("#opts .opt").forEach(b => { b.disabled = true; });
+    $("status").textContent = "已送出，等待其他人作答…";
+  } catch (e) {
+    if (e.code === "ALREADY_ANSWERED") {
+      S.answered = true;
+      $("status").textContent = "這一題已經送出過了。";
+    } else {
+      $("qerr").textContent = errorText(e);
+      markSelection();
+    }
+  }
+}
+
+function verdictHtml(you) {
+  if (!you || !you.answered) {
+    return `<div class="verdict bad">未作答</div>`;
+  }
+  if (you.correct) {
+    const bonus = you.bonus > 0 ? `（連續答對 ${you.streak} 題，加成 +${you.bonus}）` : "";
+    return `<div class="verdict good">✔ 答對！+${you.points}</div><p class="muted">${bonus}</p>`;
+  }
+  if (you.score > 0) {
+    return `<div class="verdict part">部分給分 +${you.points}</div>`;
+  }
+  return `<div class="verdict bad">✘ 答錯</div>`;
+}
+
+function boardHtml(entries, column, limit) {
+  let rows = entries;
+  if (limit && entries.length > limit) {
+    rows = entries.slice(0, limit);
+    const mine = entries.find(e => isMe(e.player));
+    if (mine && !rows.includes(mine)) { rows = rows.concat([mine]); }
+  }
+  return `<table class="board"><thead><tr><th>名次</th><th>玩家</th><th class="num">總分</th>`
+    + `${column ? "<th class=\"num\">本題</th>" : "<th class=\"num\">答對</th>"}</tr></thead><tbody>`
+    + rows.map(e => `<tr class="${isMe(e.player) ? "me" : ""}"><td>${e.rank}</td>`
+      + `<td class="name">${esc(name(e.player))}${isMe(e.player) ? "（你）" : ""}</td>`
+      + `<td class="num">${e.score}</td>`
+      + `<td class="num">${column ? "+" + e.lastPoints : e.correctCount}</td></tr>`).join("")
+    + `</tbody></table>`;
+}
+
+function viewResult(r) {
+  stopTimer();
+  const g = S.question && S.question.index === r.index ? S.question : null;
+  const q = g ? g.question : null;
+  const mine = S.lastAnswer && S.lastAnswer.index === r.index ? S.lastAnswer : { selected: new Set(), tf: null };
+  let answers = "";
+  if (q && q.type === "TRUE_FALSE") {
+    answers = `<p>正確答案：<b>${r.correctTrueFalse ? "對" : "錯"}</b></p>`;
+  } else if (q) {
+    const correct = new Set(r.correctOptionIds);
+    answers = q.options.map((o, i) => {
+      const isCorrect = correct.has(o.id);
+      const picked = mine.selected.has(o.id);
+      const cls = isCorrect ? "correct" : picked ? "wrong" : "";
+      const mark = isCorrect ? "✔" : picked ? "●" : "";
+      return `<button class="opt ${cls}" disabled><span class="mark">(${LETTERS[i] || i + 1})</span>`
+        + `<span class="body">${esc(o.content)}${imageHtml(o.imageId, "選項圖片")}</span><span class="mark">${mark}</span></button>`;
+    }).join("");
+  }
+  const last = r.index + 1 >= r.total;
+  render(`
+    <div class="card">
+      ${questionHeader(r.index, r.total)}
+      <div style="margin-top:8px">${verdictHtml(r.you)}</div>
+    </div>
+    ${q ? stemCard(q) : ""}
+    ${answers}
+    ${r.explanation ? `<div class="card"><h2>解說</h2><div class="qtext">${esc(r.explanation)}</div></div>` : ""}
+    <div class="card"><h2>排行榜</h2>${boardHtml(r.leaderboard, true, 5)}</div>
+    <p class="muted">${last ? "即將公布最終排行榜…" : "下一題即將開始…"}</p>`);
+  loadImages();
+}
+
+function viewOver(o) {
+  stopTimer();
+  S.question = null;
+  const mine = o.leaderboard.find(e => isMe(e.player));
+  const reason = o.reason === "ENDED_BY_OWNER" ? "房主提前結束了競賽。" : "全部題目都完成了。";
+  const wrong = !isGuest(S.me) && o.wrongAdded > 0
+    ? `<p class="muted">${o.wrongAdded} 題已加入你的錯題本，可以在電腦版的「錯題本」複習。</p>` : "";
+  render(`
+    <div class="card">
+      <p class="muted">競賽結束 · ${esc(reason)}</p>
+      <h1>${esc(o.title)}</h1>
+      ${mine ? `<p>你的名次</p><div class="big">第 ${mine.rank} 名 · ${mine.score} 分</div>
+        <p class="muted">答對 ${mine.correctCount} / ${o.questionsPlayed} 題</p>` : ""}
+      ${wrong}
+    </div>
+    <div class="card"><h2>最終排行榜</h2>${boardHtml(o.leaderboard, false, 0)}</div>
+    <button class="primary" id="back">回到房間</button>`);
+  $("back").onclick = () => {
+    S.game = null;
+    if (S.room) { viewWaiting(); } else { viewRejoin("房間已經不存在。"); }
+  };
+}
+
+// ---------- 開始
+
+async function resume(saved) {
+  S.resuming = true;
+  S.token = saved.token;
+  S.me = saved.me;
+  S.code = saved.code;
+  updateWho();
+  render(`<div class="card"><p>重新連線中…</p></div>`);
+  connectEvents();
+  try {
+    await waitOpen();
+    await send("GET_ROOM");
+    S.resuming = false;
+  } catch (e) {
+    S.resuming = false;
+    if (S.ended) { return; }
+    if (e.code === "NOT_IN_ROOM" && S.me) {
+      viewRejoin("你目前不在房間內。");
+    } else {
+      reset();
+      S.code = saved.code;
+      start();
+    }
+  }
+}
+
+(function boot() {
+  const fromPath = codeFromPath();
+  const saved = store.load();
+  if (saved && saved.token && (!fromPath || fromPath === saved.code)) {
+    resume(saved);
+  } else {
+    store.clear();
+    S.code = fromPath;
+    start();
+  }
+})();
+</script>
+</body>
+</html>

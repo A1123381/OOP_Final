@@ -1,0 +1,2 @@
+# Ubuntu 上執行的腳本一律用 LF，避免 Windows 的 core.autocrlf 轉成 CRLF 後 bash 無法執行
+*.sh text eol=lf
